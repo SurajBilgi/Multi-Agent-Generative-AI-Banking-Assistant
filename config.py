@@ -12,8 +12,8 @@ DATABASE_CONFIG = {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": os.getenv("DB_PORT", "5432"),
     "database": os.getenv("DB_NAME", "banking_assistant"),
-    "user": os.getenv("DB_USER", "postgres"),
-    "password": os.getenv("DB_PASSWORD", "password"),
+    "user": os.getenv("DB_USER", "surajbilgi"),
+    "password": os.getenv("DB_PASSWORD", ""),
 }
 
 DATABASE_URL = os.getenv(

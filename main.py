@@ -48,6 +48,15 @@ class QueryRequest(BaseModel):
     user_email: Optional[str] = Field(None, description="User email for context")
 
 
+class DataEntryRequest(BaseModel):
+    """Request model for data entry operations"""
+
+    operation: str = Field(
+        ..., description="Operation type: insert_user, update_user, insert_transaction"
+    )
+    data: Dict[str, Any] = Field(..., description="Data for the operation")
+
+
 class EligibilityRequest(BaseModel):
     """Request model for eligibility queries"""
 
@@ -382,6 +391,160 @@ async def get_system_status():
         }
     except Exception as e:
         return {"status": "error", "error": str(e)}
+
+
+@app.post("/data-management")
+async def secure_data_management(request: DataEntryRequest):
+    """
+    Secure data management endpoint for controlled INSERT/UPDATE operations
+    Used by the data entry interface to add/update customers and transactions
+    """
+    try:
+        import psycopg2
+        from config import DATABASE_CONFIG
+
+        # Establish database connection
+        conn = psycopg2.connect(
+            host=DATABASE_CONFIG["host"],
+            port=DATABASE_CONFIG["port"],
+            database=DATABASE_CONFIG["database"],
+            user=DATABASE_CONFIG["user"],
+            password=DATABASE_CONFIG["password"],
+        )
+        cursor = conn.cursor()
+
+        if request.operation == "insert_user":
+            # Validate required fields
+            required_fields = [
+                "name",
+                "email",
+                "credit_score",
+                "income",
+                "employment_status",
+            ]
+            for field in required_fields:
+                if field not in request.data:
+                    raise ValueError(f"Missing required field: {field}")
+
+            # Check if email already exists
+            cursor.execute(
+                "SELECT COUNT(*) FROM users WHERE email = %s", (request.data["email"],)
+            )
+            if cursor.fetchone()[0] > 0:
+                return {"success": False, "error": "Email already exists"}
+
+            # Insert new user
+            cursor.execute(
+                """
+                INSERT INTO users (name, email, credit_score, income, employment_status, 
+                                 employment_length_months, spending_pattern) 
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+                (
+                    request.data["name"],
+                    request.data["email"],
+                    request.data["credit_score"],
+                    request.data["income"],
+                    request.data["employment_status"],
+                    request.data.get("employment_length_months", 0),
+                    request.data.get("spending_pattern", "moderate"),
+                ),
+            )
+
+        elif request.operation == "update_user":
+            # Validate email exists
+            if "email" not in request.data:
+                raise ValueError("Email is required for user updates")
+
+            cursor.execute(
+                "SELECT COUNT(*) FROM users WHERE email = %s", (request.data["email"],)
+            )
+            if cursor.fetchone()[0] == 0:
+                return {"success": False, "error": "User not found"}
+
+            # Build dynamic update query
+            update_fields = []
+            update_values = []
+
+            allowed_fields = [
+                "name",
+                "credit_score",
+                "income",
+                "employment_status",
+                "employment_length_months",
+                "spending_pattern",
+            ]
+
+            for field in allowed_fields:
+                if field in request.data and field != "email":
+                    update_fields.append(f"{field} = %s")
+                    update_values.append(request.data[field])
+
+            if update_fields:
+                update_fields.append("last_updated = CURRENT_TIMESTAMP")
+                update_values.append(request.data["email"])
+
+                query = f"UPDATE users SET {', '.join(update_fields)} WHERE email = %s"
+                cursor.execute(query, update_values)
+
+        elif request.operation == "insert_transaction":
+            # Validate required fields
+            required_fields = ["user_email", "amount", "category"]
+            for field in required_fields:
+                if field not in request.data:
+                    raise ValueError(f"Missing required field: {field}")
+
+            # Get user ID
+            cursor.execute(
+                "SELECT id FROM users WHERE email = %s", (request.data["user_email"],)
+            )
+            user_result = cursor.fetchone()
+            if not user_result:
+                return {"success": False, "error": "User not found"}
+
+            user_id = user_result[0]
+
+            # Insert transaction
+            cursor.execute(
+                """
+                INSERT INTO transactions (user_id, amount, category, description, transaction_date) 
+                VALUES (%s, %s, %s, %s, %s)
+            """,
+                (
+                    user_id,
+                    request.data["amount"],
+                    request.data["category"],
+                    request.data.get("description", ""),
+                    (
+                        request.data.get("transaction_date")
+                        if request.data.get("transaction_date") != "CURRENT_TIMESTAMP"
+                        else None
+                    ),
+                ),
+            )
+
+        else:
+            return {
+                "success": False,
+                "error": f"Unsupported operation: {request.operation}",
+            }
+
+        # Commit the transaction
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+        return {
+            "success": True,
+            "message": f"Operation {request.operation} completed successfully",
+        }
+
+    except ValueError as e:
+        return {"success": False, "error": str(e)}
+    except psycopg2.Error as e:
+        return {"success": False, "error": f"Database error: {str(e)}"}
+    except Exception as e:
+        return {"success": False, "error": f"Unexpected error: {str(e)}"}
 
 
 # Error handlers

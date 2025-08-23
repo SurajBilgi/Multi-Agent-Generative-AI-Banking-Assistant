@@ -3,7 +3,7 @@ Supervisor Agent for orchestrating multi-agent banking assistant
 """
 
 from typing import Dict, Any, Literal, List
-from langchain.llms import OpenAI
+from langchain_openai import ChatOpenAI
 from langchain.prompts import PromptTemplate
 from langchain.chains import LLMChain
 from langgraph.graph import StateGraph, START, END
@@ -31,7 +31,7 @@ class SupervisorAgent:
     """
 
     def __init__(self):
-        self.llm = OpenAI(
+        self.llm = ChatOpenAI(
             api_key=OPENAI_API_KEY,
             model=MODEL_CONFIG["llm_model"],
             temperature=MODEL_CONFIG["temperature"],

@@ -7,7 +7,7 @@ import psycopg2
 import pandas as pd
 from typing import Dict, Any, Optional
 import sqlparse
-from langchain.llms import OpenAI
+from langchain_openai import ChatOpenAI
 from langchain.prompts import PromptTemplate
 from langchain.chains import LLMChain
 from config import DATABASE_CONFIG, OPENAI_API_KEY, MODEL_CONFIG
@@ -21,7 +21,7 @@ class DatabaseAgent:
 
     def __init__(self):
         self.db_config = DATABASE_CONFIG
-        self.llm = OpenAI(
+        self.llm = ChatOpenAI(
             api_key=OPENAI_API_KEY,
             model=MODEL_CONFIG["llm_model"],
             temperature=MODEL_CONFIG["temperature"],

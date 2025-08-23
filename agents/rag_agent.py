@@ -6,8 +6,8 @@ from typing import List, Dict, Any
 import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
-from langchain.text_splitter import CharacterTextSplitter
-from langchain.llms import OpenAI
+from langchain_text_splitters import CharacterTextSplitter
+from langchain_openai import ChatOpenAI
 from langchain.prompts import PromptTemplate
 from langchain.chains import LLMChain
 from config import KNOWLEDGE_BASE_PATH, OPENAI_API_KEY, MODEL_CONFIG
@@ -20,7 +20,7 @@ class RAGAgent:
 
     def __init__(self):
         self.embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
-        self.llm = OpenAI(
+        self.llm = ChatOpenAI(
             api_key=OPENAI_API_KEY,
             model=MODEL_CONFIG["llm_model"],
             temperature=MODEL_CONFIG["temperature"],

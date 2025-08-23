@@ -7,7 +7,6 @@ import subprocess
 import sys
 import time
 import os
-import signal
 from pathlib import Path
 
 
@@ -40,7 +39,9 @@ def check_env_vars():
         if env_file.exists():
             print("✅ Found .env file - environment variables should be loaded")
         else:
-            print("❌ No .env file found. Please create one with your OpenAI API key")
+            print(
+                "❌ No .env file found. Please create one with your " "OpenAI API key"
+            )
             return False
     else:
         print("✅ OPENAI_API_KEY found in environment")

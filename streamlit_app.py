@@ -100,6 +100,7 @@ def main():
             "🗃️ Database Query",
             "📚 Knowledge Base Query",
             "📊 System Status",
+            "📝 Data Entry",
         ],
     )
 
@@ -302,6 +303,329 @@ def main():
                     st.warning(
                         "Make sure the FastAPI server is running on http://localhost:8000"
                     )
+
+    elif app_mode == "📝 Data Entry":
+        st.header("Data Entry & Management")
+        st.markdown("Add new customers, update profiles, and manage transaction data.")
+
+        # Sub-tabs for different data entry operations
+        tab1, tab2, tab3 = st.tabs(
+            ["👤 Add New Customer", "✏️ Update Profile", "💳 Add Transaction"]
+        )
+
+        with tab1:
+            st.subheader("Add New Customer")
+
+            with st.form("new_customer_form"):
+                col1, col2 = st.columns(2)
+
+                with col1:
+                    customer_name = st.text_input("Full Name*", placeholder="John Doe")
+                    customer_email = st.text_input(
+                        "Email Address*", placeholder="john.doe@email.com"
+                    )
+                    credit_score = st.number_input(
+                        "Credit Score*", min_value=300, max_value=850, value=650
+                    )
+                    annual_income = st.number_input(
+                        "Annual Income ($)*", min_value=0.0, value=50000.0, step=1000.0
+                    )
+
+                with col2:
+                    employment_status = st.selectbox(
+                        "Employment Status*",
+                        [
+                            "full-time",
+                            "part-time",
+                            "self-employed",
+                            "unemployed",
+                            "retired",
+                        ],
+                    )
+                    employment_length = st.number_input(
+                        "Employment Length (months)", min_value=0, value=24
+                    )
+                    spending_pattern = st.selectbox(
+                        "Spending Pattern", ["low", "moderate", "high"]
+                    )
+
+                st.markdown("*Required fields")
+                submitted = st.form_submit_button("➕ Add Customer")
+
+                if submitted:
+                    if (
+                        customer_name
+                        and customer_email
+                        and credit_score
+                        and annual_income
+                    ):
+                        # Prepare data for API call
+                        customer_data = {
+                            "name": customer_name,
+                            "email": customer_email,
+                            "credit_score": credit_score,
+                            "income": annual_income,
+                            "employment_status": employment_status,
+                            "employment_length_months": employment_length,
+                            "spending_pattern": spending_pattern,
+                        }
+
+                        with st.spinner("Adding new customer..."):
+                            try:
+                                # Use the secure data management endpoint
+                                response = call_api(
+                                    "/data-management",
+                                    {"operation": "insert_user", "data": customer_data},
+                                )
+
+                                if response.get("success"):
+                                    st.success(
+                                        f"✅ Customer {customer_name} added successfully!"
+                                    )
+                                    st.balloons()
+                                else:
+                                    st.error(
+                                        f"❌ Error adding customer: {response.get('error', 'Unknown error')}"
+                                    )
+                            except Exception as e:
+                                st.error(f"❌ Error: {str(e)}")
+                    else:
+                        st.error("❌ Please fill in all required fields")
+
+        with tab2:
+            st.subheader("Update Customer Profile")
+
+            # First, let users select a customer to update
+            with st.form("select_customer_form"):
+                customer_email_update = st.text_input(
+                    "Customer Email", placeholder="john.doe@email.com"
+                )
+                load_customer = st.form_submit_button("🔍 Load Customer Data")
+
+            if load_customer and customer_email_update:
+                with st.spinner("Loading customer data..."):
+                    query = (
+                        f"SELECT * FROM users WHERE email = '{customer_email_update}'"
+                    )
+                    response = call_api("/db-query", {"query": query})
+
+                    if response.get("success") and response.get("results"):
+                        customer_data = response["results"][0]
+                        st.success(f"✅ Loaded data for {customer_data['name']}")
+
+                        # Display update form with current data
+                        with st.form("update_customer_form"):
+                            col1, col2 = st.columns(2)
+
+                            with col1:
+                                new_name = st.text_input(
+                                    "Full Name", value=customer_data.get("name", "")
+                                )
+                                new_credit_score = st.number_input(
+                                    "Credit Score",
+                                    min_value=300,
+                                    max_value=850,
+                                    value=int(customer_data.get("credit_score", 650)),
+                                )
+                                new_income = st.number_input(
+                                    "Annual Income ($)",
+                                    min_value=0.0,
+                                    value=float(customer_data.get("income", 50000.0)),
+                                    step=1000.0,
+                                )
+
+                            with col2:
+                                new_employment = st.selectbox(
+                                    "Employment Status",
+                                    [
+                                        "full-time",
+                                        "part-time",
+                                        "self-employed",
+                                        "unemployed",
+                                        "retired",
+                                    ],
+                                    index=[
+                                        "full-time",
+                                        "part-time",
+                                        "self-employed",
+                                        "unemployed",
+                                        "retired",
+                                    ].index(
+                                        customer_data.get(
+                                            "employment_status", "full-time"
+                                        )
+                                    ),
+                                )
+                                new_employment_length = st.number_input(
+                                    "Employment Length (months)",
+                                    min_value=0,
+                                    value=int(
+                                        customer_data.get(
+                                            "employment_length_months", 24
+                                        )
+                                    ),
+                                )
+                                new_spending = st.selectbox(
+                                    "Spending Pattern",
+                                    ["low", "moderate", "high"],
+                                    index=["low", "moderate", "high"].index(
+                                        customer_data.get(
+                                            "spending_pattern", "moderate"
+                                        )
+                                    ),
+                                )
+
+                            update_submitted = st.form_submit_button(
+                                "💾 Update Customer"
+                            )
+
+                            if update_submitted:
+                                with st.spinner("Updating customer data..."):
+                                    update_data = {
+                                        "email": customer_email_update,
+                                        "name": new_name,
+                                        "credit_score": new_credit_score,
+                                        "income": new_income,
+                                        "employment_status": new_employment,
+                                        "employment_length_months": new_employment_length,
+                                        "spending_pattern": new_spending,
+                                    }
+
+                                    response = call_api(
+                                        "/data-management",
+                                        {
+                                            "operation": "update_user",
+                                            "data": update_data,
+                                        },
+                                    )
+
+                                    if response.get("success"):
+                                        st.success(
+                                            f"✅ Customer {new_name} updated successfully!"
+                                        )
+                                        st.balloons()
+                                    else:
+                                        st.error(
+                                            f"❌ Error updating customer: {response.get('error', 'Unknown error')}"
+                                        )
+                    else:
+                        st.error(
+                            f"❌ Customer not found with email: {customer_email_update}"
+                        )
+
+        with tab3:
+            st.subheader("Add New Transaction")
+
+            with st.form("new_transaction_form"):
+                col1, col2 = st.columns(2)
+
+                with col1:
+                    trans_customer_email = st.text_input(
+                        "Customer Email*", placeholder="john.doe@email.com"
+                    )
+                    trans_amount = st.number_input(
+                        "Transaction Amount ($)*",
+                        min_value=0.01,
+                        value=100.00,
+                        step=0.01,
+                    )
+                    trans_category = st.selectbox(
+                        "Category*",
+                        [
+                            "groceries",
+                            "dining",
+                            "travel",
+                            "gas",
+                            "entertainment",
+                            "shopping",
+                            "utilities",
+                            "coffee",
+                            "business",
+                            "other",
+                        ],
+                    )
+
+                with col2:
+                    trans_description = st.text_area(
+                        "Description", placeholder="Coffee at Starbucks"
+                    )
+                    trans_date = st.date_input("Transaction Date", value=None)
+
+                st.markdown("*Required fields")
+                add_transaction = st.form_submit_button("💳 Add Transaction")
+
+                if add_transaction:
+                    if trans_customer_email and trans_amount and trans_category:
+                        with st.spinner("Adding transaction..."):
+                            transaction_data = {
+                                "user_email": trans_customer_email,
+                                "amount": trans_amount,
+                                "category": trans_category,
+                                "description": trans_description,
+                            }
+
+                            if trans_date:
+                                transaction_data["transaction_date"] = str(trans_date)
+
+                            response = call_api(
+                                "/data-management",
+                                {
+                                    "operation": "insert_transaction",
+                                    "data": transaction_data,
+                                },
+                            )
+
+                            if response.get("success"):
+                                st.success(f"✅ Transaction added successfully!")
+                                st.info(f"💰 ${trans_amount:.2f} - {trans_category}")
+                                st.balloons()
+                            else:
+                                st.error(
+                                    f"❌ Error adding transaction: {response.get('error', 'Unknown error')}"
+                                )
+                    else:
+                        st.error("❌ Please fill in all required fields")
+
+        # Quick stats section
+        st.markdown("---")
+        st.subheader("📊 Quick Database Stats")
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            if st.button("👥 Total Customers"):
+                with st.spinner("Counting customers..."):
+                    response = call_api(
+                        "/db-query", {"query": "SELECT COUNT(*) as total FROM users"}
+                    )
+                    if response.get("success") and response.get("results"):
+                        total = response["results"][0]["total"]
+                        st.metric("Total Customers", total)
+
+        with col2:
+            if st.button("💳 Total Transactions"):
+                with st.spinner("Counting transactions..."):
+                    response = call_api(
+                        "/db-query",
+                        {"query": "SELECT COUNT(*) as total FROM transactions"},
+                    )
+                    if response.get("success") and response.get("results"):
+                        total = response["results"][0]["total"]
+                        st.metric("Total Transactions", total)
+
+        with col3:
+            if st.button("💰 Total Transaction Volume"):
+                with st.spinner("Calculating volume..."):
+                    response = call_api(
+                        "/db-query",
+                        {"query": "SELECT SUM(amount) as total FROM transactions"},
+                    )
+                    if response.get("success") and response.get("results"):
+                        total = response["results"][0]["total"]
+                        if total:
+                            st.metric("Total Volume", f"${total:,.2f}")
+                        else:
+                            st.metric("Total Volume", "$0.00")
 
     # Footer with sample queries
     st.markdown("---")
