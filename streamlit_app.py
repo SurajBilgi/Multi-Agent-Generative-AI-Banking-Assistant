@@ -4,7 +4,6 @@ Streamlit UI for Multi-Agent Banking Assistant
 
 import streamlit as st
 import requests
-import json
 from typing import Dict, Any
 import pandas as pd
 
@@ -28,6 +27,44 @@ def call_api(endpoint: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return response.json()
     except requests.exceptions.RequestException as e:
         return {"success": False, "error": str(e)}
+
+
+def get_database_tables() -> Dict[str, Any]:
+    """Get list of all tables in the database"""
+    query = """
+    SELECT table_name 
+    FROM information_schema.tables 
+    WHERE table_schema = 'public' 
+    AND table_type = 'BASE TABLE'
+    ORDER BY table_name;
+    """
+    return call_api("/db-query", {"query": query})
+
+
+def get_table_data(
+    table_name: str, limit: int = 100, offset: int = 0
+) -> Dict[str, Any]:
+    """Get data from a specific table with pagination"""
+    query = f"SELECT * FROM {table_name} ORDER BY id LIMIT {limit} OFFSET {offset};"
+    return call_api("/db-query", {"query": query})
+
+
+def get_table_count(table_name: str) -> Dict[str, Any]:
+    """Get total record count for a table"""
+    query = f"SELECT COUNT(*) as total FROM {table_name};"
+    return call_api("/db-query", {"query": query})
+
+
+def get_table_columns(table_name: str) -> Dict[str, Any]:
+    """Get column information for a table"""
+    query = f"""
+    SELECT column_name, data_type, is_nullable, column_default
+    FROM information_schema.columns 
+    WHERE table_name = '{table_name}' 
+    AND table_schema = 'public'
+    ORDER BY ordinal_position;
+    """
+    return call_api("/db-query", {"query": query})
 
 
 def display_response(response: Dict[str, Any]):
@@ -98,6 +135,7 @@ def main():
             "✅ Eligibility Check",
             "💳 Card Information",
             "🗃️ Database Query",
+            "🗄️ Database Tables",
             "📚 Knowledge Base Query",
             "📊 System Status",
             "📝 Data Entry",
@@ -209,6 +247,198 @@ def main():
                     display_response(response)
             else:
                 st.warning("Please enter a query.")
+
+    elif app_mode == "🗄️ Database Tables":
+        st.header("Database Tables")
+        st.markdown("Browse and explore all database tables with their data.")
+
+        # Load available tables
+        with st.spinner("Loading database tables..."):
+            tables_response = get_database_tables()
+
+        if tables_response.get("success", False) and tables_response.get("results"):
+            table_names = [row["table_name"] for row in tables_response["results"]]
+
+            # Table selection
+            col1, col2 = st.columns([3, 1])
+
+            with col1:
+                selected_table = st.selectbox(
+                    "📋 Select a table to view:",
+                    [""] + table_names,
+                    help="Choose a table to display its data",
+                )
+
+            with col2:
+                if selected_table:
+                    # Get table info
+                    count_response = get_table_count(selected_table)
+                    if count_response.get("success", False):
+                        total_records = count_response["results"][0]["total"]
+                        st.metric("Total Records", total_records)
+
+            if selected_table:
+                st.markdown(f"### 📊 Table: `{selected_table}`")
+
+                # Show table schema
+                with st.expander("🔍 Table Schema", expanded=False):
+                    columns_response = get_table_columns(selected_table)
+                    if columns_response.get("success", False):
+                        columns_df = pd.DataFrame(columns_response["results"])
+                        st.dataframe(columns_df, use_container_width=True)
+
+                # Pagination settings
+                col1, col2, col3 = st.columns([2, 2, 2])
+
+                with col1:
+                    records_per_page = st.selectbox(
+                        "Records per page:",
+                        [10, 25, 50, 100],
+                        index=2,
+                        key=f"records_per_page_{selected_table}",
+                    )
+
+                with col2:
+                    # Calculate total pages
+                    count_response = get_table_count(selected_table)
+                    if count_response.get("success", False):
+                        total_records = count_response["results"][0]["total"]
+                        total_pages = max(
+                            1,
+                            (total_records + records_per_page - 1) // records_per_page,
+                        )
+
+                        current_page = st.number_input(
+                            "Page:",
+                            min_value=1,
+                            max_value=total_pages,
+                            value=1,
+                            key=f"current_page_{selected_table}",
+                        )
+                    else:
+                        current_page = 1
+                        total_pages = 1
+                        total_records = 0
+
+                with col3:
+                    st.write(f"**Page {current_page} of {total_pages}**")
+
+                # Load and display table data
+                if st.button("🔄 Load Data", key=f"load_data_{selected_table}"):
+                    offset = (current_page - 1) * records_per_page
+
+                    with st.spinner(f"Loading data from {selected_table}..."):
+                        data_response = get_table_data(
+                            selected_table, records_per_page, offset
+                        )
+
+                    if data_response.get("success", False) and data_response.get(
+                        "results"
+                    ):
+                        # Display data in a nice table
+                        df = pd.DataFrame(data_response["results"])
+
+                        # Format monetary columns
+                        for col in df.columns:
+                            if any(
+                                word in col.lower()
+                                for word in ["amount", "income", "limit", "balance"]
+                            ):
+                                if df[col].dtype in ["float64", "int64"]:
+                                    df[col] = df[col].apply(
+                                        lambda x: f"${x:,.2f}" if pd.notna(x) else ""
+                                    )
+
+                        st.dataframe(
+                            df,
+                            use_container_width=True,
+                            height=min(400, len(df) * 35 + 38),
+                        )
+
+                        # Show record range
+                        start_record = offset + 1
+                        end_record = min(offset + records_per_page, total_records)
+                        st.info(
+                            f"📊 Showing records {start_record}-{end_record} of {total_records}"
+                        )
+
+                        # Download option
+                        if len(df) > 0:
+                            csv = df.to_csv(index=False)
+                            st.download_button(
+                                label="📥 Download as CSV",
+                                data=csv,
+                                file_name=f"{selected_table}_data.csv",
+                                mime="text/csv",
+                                key=f"download_{selected_table}",
+                            )
+
+                    elif data_response.get("success", False):
+                        st.info(f"📭 No data found in table '{selected_table}'")
+                    else:
+                        st.error(
+                            f"❌ Error loading data: {data_response.get('error', 'Unknown error')}"
+                        )
+
+                # Quick actions for the table
+                st.markdown("---")
+                st.markdown("### ⚡ Quick Actions")
+
+                action_col1, action_col2, action_col3 = st.columns(3)
+
+                with action_col1:
+                    if st.button("📊 Count Records", key=f"count_{selected_table}"):
+                        with st.spinner("Counting records..."):
+                            count_resp = get_table_count(selected_table)
+                            if count_resp.get("success", False):
+                                count = count_resp["results"][0]["total"]
+                                st.success(
+                                    f"Total records in {selected_table}: **{count:,}**"
+                                )
+
+                with action_col2:
+                    if selected_table == "users" and st.button(
+                        "👑 Top Credit Scores", key="top_credit"
+                    ):
+                        query = "SELECT name, email, credit_score FROM users ORDER BY credit_score DESC LIMIT 10;"
+                        with st.spinner("Getting top credit scores..."):
+                            resp = call_api("/db-query", {"query": query})
+                            if resp.get("success", False):
+                                top_df = pd.DataFrame(resp["results"])
+                                st.dataframe(top_df, use_container_width=True)
+
+                with action_col3:
+                    if selected_table == "transactions" and st.button(
+                        "💰 Recent Transactions", key="recent_trans"
+                    ):
+                        query = """
+                        SELECT t.*, u.name 
+                        FROM transactions t 
+                        JOIN users u ON t.user_id = u.id 
+                        ORDER BY t.transaction_date DESC 
+                        LIMIT 10;
+                        """
+                        with st.spinner("Getting recent transactions..."):
+                            resp = call_api("/db-query", {"query": query})
+                            if resp.get("success", False):
+                                recent_df = pd.DataFrame(resp["results"])
+                                # Format amount
+                                if "amount" in recent_df.columns:
+                                    recent_df["amount"] = recent_df["amount"].apply(
+                                        lambda x: f"${x:,.2f}"
+                                    )
+                                st.dataframe(recent_df, use_container_width=True)
+
+            else:
+                st.info("👆 Select a table from the dropdown above to view its data")
+
+        else:
+            st.error(
+                "❌ Could not load database tables. Make sure the database is connected."
+            )
+            st.info(
+                "Ensure the FastAPI server is running and the database is accessible."
+            )
 
     elif app_mode == "📚 Knowledge Base Query":
         st.header("Knowledge Base Query")
@@ -662,7 +892,7 @@ def main():
             st.sidebar.success("🟢 API Connected")
         else:
             st.sidebar.error("🔴 API Error")
-    except:
+    except requests.exceptions.RequestException:
         st.sidebar.error("🔴 API Disconnected")
         st.sidebar.warning("Start the FastAPI server:\n`python main.py`")
 

@@ -12,24 +12,196 @@ A sophisticated banking assistant built with **LangChain + LangGraph + FastAPI**
 4. **FastAPI Backend** - RESTful API with comprehensive endpoints
 5. **Streamlit Frontend** - User-friendly web interface
 
-### Multi-Agent Workflow
+### 🔄 Main Workflow Architecture
 
+```mermaid
+graph TB
+    Start([START]) --> Router{Router Node<br/>Query Analysis}
+    
+    Router -->|"Query contains 'my', 'I',<br/>user-specific data"| DBRoute["Route: DATABASE"]
+    Router -->|"General policies,<br/>benefits, FAQs"| RAGRoute["Route: RAG"]
+    
+    DBRoute --> DatabaseAgent["🗄️ Database Agent<br/>- User eligibility<br/>- Transaction data<br/>- Credit scores<br/>- Account info"]
+    
+    RAGRoute --> RAGAgent["📚 RAG Agent<br/>- Card benefits<br/>- Bank policies<br/>- General FAQs<br/>- Application process"]
+    
+    DatabaseAgent --> Synthesizer["🔄 Synthesizer Node<br/>Format Response"]
+    RAGAgent --> Synthesizer
+    
+    Synthesizer --> FormatDB{Agent Type?}
+    FormatDB -->|DATABASE| DBFormatter["📊 Database Response<br/>- Format user data<br/>- Eligibility explanation<br/>- Tabular results"]
+    FormatDB -->|RAG| RAGFormatter["📖 RAG Response<br/>- Knowledge answer<br/>- Source references<br/>- General info"]
+    
+    DBFormatter --> FinalResponse["✅ Final Response<br/>- Success status<br/>- Formatted answer<br/>- Agent metadata<br/>- User data/sources"]
+    RAGFormatter --> FinalResponse
+    
+    FinalResponse --> End([END])
+    
+    %% Styling
+    classDef startEnd fill:#e1f5fe,stroke:#0277bd,stroke-width:2px
+    classDef agent fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    classDef router fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef process fill:#e8f5e8,stroke:#388e3c,stroke-width:2px
+    
+    class Start,End startEnd
+    class DatabaseAgent,RAGAgent agent
+    class Router,FormatDB router
+    class Synthesizer,DBFormatter,RAGFormatter,FinalResponse process
 ```
-User Query → Supervisor Agent → Router → Specialized Agent → Response Synthesis
-                    ↓
-            ┌─── Database Agent ───┐
-            │   • NL2SQL conversion │
-            │   • SQL validation   │
-            │   • Read-only queries │
-            └─────────────────────┘
-                    ↓
-            ┌──── RAG Agent ────┐
-            │   • Document loading │
-            │   • FAISS vector store│
-            │   • Semantic search  │
-            │   • LLM answering    │
-            └─────────────────────┘
+
+### 🧠 Internal Processing Flow
+
+```mermaid
+graph TD
+    subgraph "AgentState Object"
+        A1["query: str<br/>agent_type: str<br/>user_context: Dict<br/>db_response: Dict<br/>rag_response: Dict<br/>final_response: Dict<br/>messages: List"]
+    end
+    
+    subgraph "Routing Logic"
+        B1["LLM Routing Chain<br/>Prompt Template"]
+        B2["Query Analysis:<br/>• 'my', 'I' → DATABASE<br/>• 'eligibility' → DATABASE<br/>• 'transactions' → DATABASE<br/>• 'benefits' → RAG<br/>• 'policies' → RAG"]
+    end
+    
+    subgraph "Database Agent Flow"
+        C1["Natural Language<br/>to SQL Conversion"]
+        C2["SQL Validation<br/>(Security Check)"]
+        C3["PostgreSQL<br/>Query Execution"]
+        C4["Result Formatting<br/>& Eligibility Analysis"]
+    end
+    
+    subgraph "RAG Agent Flow"
+        D1["Vector Store<br/>Similarity Search"]
+        D2["Document Retrieval<br/>(Top-K Results)"]
+        D3["LLM Answer<br/>Generation"]
+        D4["Source Citation<br/>& Metadata"]
+    end
+    
+    subgraph "Response Synthesis"
+        E1["Response Type<br/>Detection"]
+        E2["Format Database<br/>Response"]
+        E3["Format RAG<br/>Response"]
+        E4["Final Response<br/>Assembly"]
+    end
+    
+    A1 --> B1
+    B1 --> B2
+    B2 -->|DATABASE| C1
+    B2 -->|RAG| D1
+    
+    C1 --> C2
+    C2 --> C3
+    C3 --> C4
+    C4 --> E1
+    
+    D1 --> D2
+    D2 --> D3
+    D3 --> D4
+    D4 --> E1
+    
+    E1 --> E2
+    E1 --> E3
+    E2 --> E4
+    E3 --> E4
+    
+    %% Styling
+    classDef state fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    classDef routing fill:#fff8e1,stroke:#f57c00,stroke-width:2px
+    classDef database fill:#e8f5e8,stroke:#388e3c,stroke-width:2px
+    classDef rag fill:#fce4ec,stroke:#c2185b,stroke-width:2px
+    classDef synthesis fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    
+    class A1 state
+    class B1,B2 routing
+    class C1,C2,C3,C4 database
+    class D1,D2,D3,D4 rag
+    class E1,E2,E3,E4 synthesis
 ```
+
+### 📋 Execution Sequence
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Supervisor as Supervisor Agent
+    participant Router as Router Node
+    participant LLM as OpenAI LLM
+    participant DB as Database Agent
+    participant RAG as RAG Agent
+    participant Synth as Synthesizer
+    
+    User->>Supervisor: process_query("What credit card am I eligible for?")
+    
+    Supervisor->>Router: Create AgentState(query, user_context)
+    Router->>LLM: Route query with prompt template
+    LLM-->>Router: "DATABASE"
+    Router->>Supervisor: agent_type = "database"
+    
+    Supervisor->>DB: process_query(query, user_context)
+    DB->>LLM: Convert NL to SQL
+    LLM-->>DB: "SELECT ... FROM user_eligibility WHERE email = ..."
+    DB->>DB: Validate SQL (security check)
+    DB->>DB: Execute PostgreSQL query
+    DB-->>Supervisor: {success: true, results: [...], eligibility_explanation: "..."}
+    
+    Supervisor->>Synth: _synthesis_node(state)
+    Synth->>Synth: _format_database_response()
+    Synth-->>Supervisor: final_response with formatted data
+    
+    Supervisor-->>User: {success: true, answer: "Based on your profile...", agent_used: "Database Agent", user_data: {...}}
+    
+    Note over User,Synth: Alternative flow for RAG queries
+    
+    User->>Supervisor: process_query("What are Platinum card benefits?")
+    Router->>LLM: Route query
+    LLM-->>Router: "RAG"
+    
+    Supervisor->>RAG: process_query(query)
+    RAG->>RAG: Vector similarity search
+    RAG->>RAG: Retrieve relevant documents
+    RAG->>LLM: Generate answer with context
+    LLM-->>RAG: Generated answer with sources
+    RAG-->>Supervisor: {success: true, answer: "...", sources: [...]}
+    
+    Synth->>Synth: _format_rag_response()
+    Supervisor-->>User: {success: true, answer: "...", agent_used: "Knowledge Base Agent", sources: [...]}
+```
+
+### 🎯 Key Architectural Features
+
+#### **Smart Query Routing**
+The Supervisor Agent uses an LLM-powered routing system to analyze queries and determine the appropriate specialist:
+
+- **Personal Queries**: Contains pronouns ("my", "I") → Database Agent
+- **Eligibility Questions**: Credit card qualification → Database Agent  
+- **Transaction Queries**: Account history and spending → Database Agent
+- **General Information**: Card benefits, policies, FAQs → RAG Agent
+- **Product Details**: Features, rates, applications → RAG Agent
+
+#### **State Management with LangGraph**
+The system maintains a comprehensive `AgentState` object throughout the workflow:
+
+```python
+class AgentState(BaseModel):
+    query: str              # Original user query
+    agent_type: str         # Routed agent ("database" or "rag")
+    user_context: Dict      # User email and context
+    db_response: Dict       # Database agent results
+    rag_response: Dict      # RAG agent results  
+    final_response: Dict    # Formatted final response
+    messages: List[str]     # Workflow execution log
+```
+
+#### **Security & Validation**
+- **SQL Injection Prevention**: Regex validation blocks dangerous operations
+- **Read-Only Enforcement**: Only SELECT statements allowed
+- **Input Sanitization**: Parameterized queries prevent code injection
+- **Error Isolation**: Agent failures don't crash the entire system
+
+#### **Response Synthesis**
+The Synthesizer Node intelligently formats responses based on agent type:
+- **Database Responses**: User-friendly formatting of tabular data
+- **RAG Responses**: Contextual answers with source citations
+- **Error Handling**: Graceful fallbacks with informative messages
 
 ## ⚡ Features
 
@@ -50,6 +222,13 @@ User Query → Supervisor Agent → Router → Specialized Agent → Response Sy
 - **LangGraph Orchestration**: State-based workflow management
 - **Response Synthesis**: Unified response formatting
 - **Error Handling**: Graceful fallbacks and error recovery
+
+### Streamlit Frontend Features
+- **🗄️ Database Tables**: Interactive table browser with pagination and CSV export
+- **💬 General Assistant**: Multi-agent query processing interface
+- **✅ Eligibility Check**: One-click credit card qualification assessment
+- **📝 Data Entry**: Add/update customers and transactions
+- **📊 System Status**: Real-time agent and database health monitoring
 
 ## 🚀 Quick Start
 
@@ -113,26 +292,55 @@ The system includes 10 sample users with realistic financial profiles and transa
 
 ## 🎯 Usage Examples
 
-### General Assistant Mode
+### 💬 General Assistant Mode (Automatic Routing)
+The Supervisor Agent automatically determines which specialist to use:
+
 ```
 Query: "What credit card am I eligible for?"
-→ Routes to Database Agent
-→ Returns: "Based on your credit score of 780 and annual income of $120,000, you are eligible for our Elite credit card..."
+Flow: User → Supervisor → Router → Database Agent → Synthesizer
+Process:
+1. Router analyzes query (contains "I" = personal)
+2. Routes to Database Agent
+3. Converts to SQL: "SELECT * FROM user_eligibility WHERE email = 'user@email.com'"
+4. Executes query and formats response
+Returns: "Based on your credit score of 780 and annual income of $120,000, you are eligible for our Elite credit card..."
 ```
 
-### Knowledge Base Queries
 ```
 Query: "What are the benefits of the Platinum card?"
-→ Routes to RAG Agent  
-→ Returns: "Platinum offers 3x reward points on travel and dining, airport lounge access..."
+Flow: User → Supervisor → Router → RAG Agent → Synthesizer  
+Process:
+1. Router analyzes query (general information)
+2. Routes to RAG Agent
+3. Performs vector similarity search in knowledge base
+4. Retrieves relevant documents and generates contextual answer
+Returns: "Platinum offers 3x reward points on travel and dining, airport lounge access, no foreign transaction fees..."
 ```
 
-### Direct Database Queries
+### 🗄️ Database Tables Browser
+Interactive exploration of database tables with advanced features:
+
+- **Table Selection**: Choose from users, transactions, credit_cards tables
+- **Pagination**: Navigate large datasets (10/25/50/100 records per page)
+- **Schema Viewing**: Examine table structure and column types
+- **Quick Actions**: 
+  - Count total records
+  - View top credit scores (users table)
+  - Show recent transactions with user names
+- **CSV Export**: Download filtered data for analysis
+
+### ✅ Direct Eligibility Check
 ```
-Query: "Show my recent transactions"
-→ Database Agent converts to SQL
-→ Returns formatted transaction history
+Input: user_email = "john.doe@email.com"
+Process: Direct Database Agent call → user_eligibility view query
+Returns: Detailed eligibility analysis with recommended card type
 ```
+
+### 📝 Data Management
+Secure data entry interface with validation:
+- **Add New Customers**: Full profile creation with credit assessment
+- **Update Profiles**: Modify existing customer information
+- **Transaction Entry**: Record new transactions with categorization
 
 ## 🛠️ API Endpoints
 
@@ -239,6 +447,12 @@ API_PORT=8000
    - Check LangGraph installation: `pip install langgraph`
    - Verify all agents initialize correctly in logs
    - Test individual agents through direct endpoints
+
+5. **"Database Tables showing no data"**
+   - Ensure database schema is loaded: `psql banking_assistant -f database/schema.sql`
+   - Check if tables exist: `psql banking_assistant -c "\dt"`
+   - Verify sample data: `psql banking_assistant -c "SELECT COUNT(*) FROM users;"`
+   - Test database connection in API: `curl -X POST "http://localhost:8000/db-query" -H "Content-Type: application/json" -d '{"query": "SELECT version();"}'`
 
 ### Debug Mode
 ```bash

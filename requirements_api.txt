@@ -1,0 +1,63 @@
+# FastAPI High-Performance Banking Assistant API
+# Core requirements with performance optimizations
+
+# FastAPI and ASGI server
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# Database (Async PostgreSQL)
+asyncpg==0.29.0
+sqlalchemy[asyncio]==2.0.23
+psycopg2-binary==2.9.9
+alembic==1.12.1
+
+# Cache (Redis)
+redis[hiredis]==5.0.1
+hiredis==2.2.3
+
+# AI/ML Libraries
+langchain==0.2.16
+langchain-community==0.2.16
+langchain-openai==0.1.25
+langgraph==0.2.28
+openai>=1.10.0
+tiktoken>=0.7.0
+
+# Vector Store and Embeddings
+faiss-cpu==1.7.4
+sentence-transformers==2.2.2
+numpy==1.24.4
+
+# Data Processing
+pandas==2.1.4
+pydantic==2.5.2
+
+# Security and Middleware
+slowapi==0.1.9
+python-multipart==0.0.6
+bleach==6.1.0
+cryptography==41.0.8
+
+# Monitoring and Logging
+psutil==5.9.6
+structlog==23.2.0
+
+# Development and Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+httpx==0.25.2
+pytest-cov==4.1.0
+
+# Configuration
+python-dotenv==1.0.0
+pyyaml==6.0.1
+
+# Text Processing
+sqlparse==0.4.4
+
+# HTTP Client
+aiohttp==3.9.1
+
+# Utilities
+click==8.1.7
+rich==13.7.0
